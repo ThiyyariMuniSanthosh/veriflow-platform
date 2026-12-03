@@ -1,0 +1,47 @@
+# Dependencies & Virtual Environments
+node_modules/
+frontend/node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build Outputs
+frontend/dist/
+frontend/build/
+dist/
+build/
+*.egg-info/
+*.tsbuildinfo
+.firebase/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+*serviceAccountKey*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+# Local Runtime Data & Uploads
+backend/.veriflow_data/
+backend/uploads/
+.veriflow_tmp/
+playwright-report/
+test-results/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

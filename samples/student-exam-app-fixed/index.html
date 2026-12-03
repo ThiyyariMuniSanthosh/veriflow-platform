@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Student Exam Portal</title>
+  <style>
+    body { background: #ffffff; color: #0f172a; font-family: system-ui, sans-serif; }
+    .btn { background: #1d4ed8; color: #ffffff; padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="banner.png" alt="University Student Examination Portal Banner">
+    <h1>Online Exam Submission</h1>
+  </header>
+  <main>
+    <form action="/submit" method="POST">
+      <div>
+        <label for="student-id">Student ID</label>
+        <input id="student-id" type="text" name="student_id" required>
+      </div>
+      <div>
+        <label for="exam-score">Score (0-100)</label>
+        <input id="exam-score" type="number" name="score" min="0" max="100" required>
+      </div>
+      <button class="btn" type="submit">Submit Exam</button>
+    </form>
+  </main>
+</body>
+</html>

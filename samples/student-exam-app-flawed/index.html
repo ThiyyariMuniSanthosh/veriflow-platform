@@ -1,0 +1,18 @@
+<html>
+<head>
+  <title>Student Exam Portal</title>
+  <style>
+    body { background: #ffffff; color: #aaaaaa; font-family: sans-serif; }
+    .btn { background: #eeeeee; color: #cccccc; padding: 8px 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <img src="banner.png">
+  <div class="header">Online Exam Submission</div>
+  <form action="/submit" method="POST">
+    <input type="text" name="student_id" placeholder="Student ID">
+    <input type="number" name="score" placeholder="Score">
+    <div class="btn" onclick="submitExam()">Submit Exam</div>
+  </form>
+</body>
+</html>

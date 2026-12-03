@@ -1,0 +1,713 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following VERIFLOW collections:
+    //
+    // 1. Collection: users
+    //    Document ID: {userId} (must match request.auth.uid)
+    //    Fields:
+    //      - uid: string (required, immutable, == userId)
+    //      - id: string (optional, immutable, == userId)
+    //      - email: string (required, <= 254 chars, valid email or empty)
+    //      - display_name: string (required, 2..80 chars)
+    //      - role: string (required, immutable after create, 'developer' on create)
+    //      - organization: string (optional, <= 100 chars)
+    //      - auth_mode: string (required, 1..64 chars)
+    //      - created_at: string (required, immutable, ISO 8601 date string)
+    //      - updated_at: string (required, ISO 8601 date string)
+    //
+    // 2. Collection: projects
+    //    Document ID: {projectId}
+    //    Fields:
+    //      - id: string (required, immutable, == projectId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - name: string (required, 2..120 chars)
+    //      - description: string (required, 10..4000 chars)
+    //      - intended_users: string (required, 2..500 chars)
+    //      - tech_stack: list<string> (required, <= 25 items, each 1..64 chars)
+    //      - target_url: string|null (optional, <= 500 chars, http/https URL or empty)
+    //      - authorized_target_confirmed: bool (required)
+    //      - selected_engines: list<string> (required, <= 6 items, allowed engine enum)
+    //      - detected_category: string (required, 1..64 chars)
+    //      - source_files_count: int (required, 0..100000)
+    //      - source_label: string (required, 1..100 chars)
+    //      - latest_run_id: string|null (optional, <= 128 chars)
+    //      - created_at: string (required, immutable, ISO 8601 date string)
+    //      - updated_at: string (required, ISO 8601 date string)
+    //
+    // 3. Collection: project_requirements
+    //    Document ID: {reqId}
+    //    Fields:
+    //      - id: string (optional, immutable, == reqId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - title: string (required, 3..160 chars)
+    //      - description: string (required, 5..2000 chars)
+    //      - req_type: string (required, 'functional' | 'non_functional')
+    //      - priority: string (required, 'critical' | 'high' | 'medium' | 'low')
+    //      - expected_behavior: string (required, 3..1000 chars)
+    //      - linked_engines: list<string> (optional, <= 6 items, allowed engine enum)
+    //      - verification_status: string (required, 'untested' | 'verified' | 'failing')
+    //      - evidence_ids: list<string> (optional, <= 100 items, each 1..128 chars)
+    //      - created_at: string (optional, immutable, ISO 8601 date string)
+    //      - updated_at: string (optional, ISO 8601 date string)
+    //
+    // 4. Collection: verification_runs
+    //    Document ID: {runId}
+    //    Fields:
+    //      - id: string (optional, immutable, == runId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - run_label: string (optional, 1..120 chars)
+    //      - state: string (required, 'queued' | 'running' | 'completed' | 'failed'; validated transitions)
+    //      - selected_engines: list<string> (optional, <= 6 items, allowed engine enum)
+    //      - source_label: string (optional, 1..100 chars)
+    //      - started_at: string (optional, immutable, ISO 8601 date string)
+    //      - completed_at: string|null (optional, ISO 8601 date string)
+    //      - total_duration_ms: number (optional, 0..86400000)
+    //      - passed_checks: int (required, 0..100000)
+    //      - failed_checks: int (required, 0..100000)
+    //      - skipped_checks: int (required, 0..100000)
+    //      - error_checks: int (required, 0..100000)
+    //      - requirement_coverage_pct: number (required, 0..100)
+    //      - previous_run_id: string|null (optional, 1..128 chars)
+    //      - error_message: string|null (optional, 0..1000 chars)
+    //
+    // 5. Collection: verification_results
+    //    Document ID: {resId}
+    //    Fields:
+    //      - id: string (optional, immutable, == resId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - run_id: string (required, immutable, 1..128 chars)
+    //      - category: string (required, 1..64 chars)
+    //      - status: string (required, 'PASS' | 'FAIL' | 'SKIPPED' | 'ERROR')
+    //      - summary: string (optional, 0..2000 chars)
+    //      - duration_ms: number (optional, 0..86400000)
+    //      - passed_count: int (optional, 0..100000)
+    //      - failed_count: int (optional, 0..100000)
+    //      - skipped_count: int (optional, 0..100000)
+    //      - error_count: int (optional, 0..100000)
+    //      - metrics: map (optional, <= 50 keys)
+    //      - created_at: string (optional, immutable, ISO 8601 date string)
+    //
+    // 6. Collection: evidence_records
+    //    Document ID: {evId}
+    //    Fields:
+    //      - id: string (optional, immutable, == evId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - run_id: string (required, immutable, 1..128 chars)
+    //      - verification_id: string (required, immutable, 1..128 chars)
+    //      - category: string (required, 1..64 chars)
+    //      - check_name: string (optional, 1..200 chars)
+    //      - timestamp: string (optional, immutable, ISO 8601 date string)
+    //      - expected_result: string (optional, 0..2000 chars)
+    //      - actual_result: string (optional, 0..4000 chars)
+    //      - status: string (required, 'PASS' | 'FAIL' | 'SKIPPED' | 'ERROR')
+    //      - duration_ms: number (optional, 0..86400000)
+    //      - evidence_reference: string (optional, 0..500 chars)
+    //      - severity: string (required, 'critical' | 'high' | 'medium' | 'low' | 'info')
+    //      - reproduction_guidance: string (optional, 0..2000 chars)
+    //      - recommended_remediation: string (optional, 0..2000 chars)
+    //      - file_path: string|null (optional, 0..500 chars)
+    //      - line_number: int|null (optional, 0..10000000)
+    //      - previous_status: string|null (optional, 0..32 chars)
+    //      - previous_run_id: string|null (optional, 0..128 chars)
+    //      - measurement: map (optional, <= 50 keys)
+    //      - is_simulated: bool (optional)
+    //
+    // 7. Collection: recommendations
+    //    Document ID: {recId}
+    //    Fields:
+    //      - id: string (optional, immutable, == recId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - run_id: string (required, immutable, 1..128 chars)
+    //      - title: string (optional, 1..200 chars)
+    //      - category: string (optional, 1..64 chars)
+    //      - severity: string (required, 'critical' | 'high' | 'medium' | 'low' | 'info')
+    //      - likelihood: string (optional, 1..32 chars)
+    //      - impact: string (optional, 1..500 chars)
+    //      - priority_rank: int (required, 1..10000)
+    //      - priority_rationale: string (optional, 0..1000 chars)
+    //      - what_is_wrong: string (optional, 0..4000 chars)
+    //      - why_it_matters: string (optional, 0..2000 chars)
+    //      - related_requirement: string (optional, 0..500 chars)
+    //      - supporting_evidence_ids: list<string> (optional, <= 50 items, each 1..128 chars)
+    //      - suggested_correction: string (optional, 0..4000 chars)
+    //      - how_to_verify: string (optional, 0..2000 chars)
+    //      - status: string (required, 'open' | 'in_progress' | 'resolved')
+    //      - created_at: string (optional, immutable, ISO 8601 date string)
+    //
+    // 8. Collection: reports
+    //    Document ID: {reportId}
+    //    Fields:
+    //      - id: string (optional, immutable, == reportId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - run_id: string (required, immutable, 1..128 chars)
+    //      - title: string (required, 1..160 chars)
+    //      - format: string (required, 'json' | 'markdown' | 'html')
+    //      - content: string (optional, 0..500000 chars)
+    //      - summary: map (optional, <= 30 keys)
+    //      - created_at: string (optional, immutable, ISO 8601 date string)
+    //
+    // 9. Collection: assistant_conversations
+    //    Document ID: {msgId}
+    //    Fields:
+    //      - id: string (optional, immutable, == msgId)
+    //      - user_id: string (required, immutable, == request.auth.uid)
+    //      - project_id: string (required, immutable, 1..128 chars)
+    //      - role: string (required, immutable, 'user' | 'assistant')
+    //      - content: string (required, 1..20000 chars)
+    //      - mode: string (optional, 1..100 chars)
+    //      - analysis_snapshot: map (optional, <= 30 keys)
+    //      - created_at: string (optional, immutable, ISO 8601 date string)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Default Deny Fallback
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function isDocUserOwner() {
+      return isAuthenticated() && resource.data.user_id == request.auth.uid;
+    }
+
+    function isNewUserOwner() {
+      return isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidStringValue(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidListItemString(items, idx, minLen, maxLen) {
+      return items.size() <= idx ||
+        (items[idx] is string &&
+         items[idx].size() >= minLen &&
+         items[idx].size() <= maxLen);
+    }
+
+    function isValidStringSlice25(items, offset, minLen, maxLen) {
+      return isValidListItemString(items, offset + 0, minLen, maxLen) &&
+        isValidListItemString(items, offset + 1, minLen, maxLen) &&
+        isValidListItemString(items, offset + 2, minLen, maxLen) &&
+        isValidListItemString(items, offset + 3, minLen, maxLen) &&
+        isValidListItemString(items, offset + 4, minLen, maxLen) &&
+        isValidListItemString(items, offset + 5, minLen, maxLen) &&
+        isValidListItemString(items, offset + 6, minLen, maxLen) &&
+        isValidListItemString(items, offset + 7, minLen, maxLen) &&
+        isValidListItemString(items, offset + 8, minLen, maxLen) &&
+        isValidListItemString(items, offset + 9, minLen, maxLen) &&
+        isValidListItemString(items, offset + 10, minLen, maxLen) &&
+        isValidListItemString(items, offset + 11, minLen, maxLen) &&
+        isValidListItemString(items, offset + 12, minLen, maxLen) &&
+        isValidListItemString(items, offset + 13, minLen, maxLen) &&
+        isValidListItemString(items, offset + 14, minLen, maxLen) &&
+        isValidListItemString(items, offset + 15, minLen, maxLen) &&
+        isValidListItemString(items, offset + 16, minLen, maxLen) &&
+        isValidListItemString(items, offset + 17, minLen, maxLen) &&
+        isValidListItemString(items, offset + 18, minLen, maxLen) &&
+        isValidListItemString(items, offset + 19, minLen, maxLen) &&
+        isValidListItemString(items, offset + 20, minLen, maxLen) &&
+        isValidListItemString(items, offset + 21, minLen, maxLen) &&
+        isValidListItemString(items, offset + 22, minLen, maxLen) &&
+        isValidListItemString(items, offset + 23, minLen, maxLen) &&
+        isValidListItemString(items, offset + 24, minLen, maxLen);
+    }
+
+    function isValidStringList25(items, minLen, maxLen) {
+      return items is list &&
+        items.size() <= 25 &&
+        isValidStringSlice25(items, 0, minLen, maxLen);
+    }
+
+    function isValidStringList50(items, minLen, maxLen) {
+      return items is list &&
+        items.size() <= 50 &&
+        isValidStringSlice25(items, 0, minLen, maxLen) &&
+        isValidStringSlice25(items, 25, minLen, maxLen);
+    }
+
+    function isValidStringList100(items, minLen, maxLen) {
+      return items is list &&
+        items.size() <= 100 &&
+        isValidStringSlice25(items, 0, minLen, maxLen) &&
+        isValidStringSlice25(items, 25, minLen, maxLen) &&
+        isValidStringSlice25(items, 50, minLen, maxLen) &&
+        isValidStringSlice25(items, 75, minLen, maxLen);
+    }
+
+    function allowedEngines() {
+      return ['code_quality', 'security', 'efficiency', 'testing', 'accessibility', 'alignment'];
+    }
+
+    function allowedStatuses() {
+      return ['PASS', 'FAIL', 'SKIPPED', 'ERROR'];
+    }
+
+    function allowedSeverities() {
+      return ['critical', 'high', 'medium', 'low', 'info'];
+    }
+
+    function validRunStateTransition(prevState, nextState) {
+      return (prevState == 'queued' && nextState in ['queued', 'running', 'completed', 'failed']) ||
+        (prevState == 'running' && nextState in ['running', 'completed', 'failed']) ||
+        (prevState == 'completed' && nextState == 'completed') ||
+        (prevState == 'failed' && nextState == 'failed');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'id', 'email', 'display_name', 'role', 'organization',
+          'auth_mode', 'created_at', 'updated_at'
+        ]) &&
+        hasRequiredFields([
+          'uid', 'email', 'display_name', 'role', 'auth_mode', 'created_at', 'updated_at'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+        (!('id' in data) || (data.id is string && data.id == userId && data.id.size() <= 128)) &&
+        data.email is string && data.email.size() <= 254 &&
+        (data.email.size() == 0 || isValidEmail(data.email)) &&
+        isValidStringValue(data.display_name, 2, 80) &&
+        data.role is string && data.role in ['developer', 'admin'] &&
+        isValidOptionalString(data, 'organization', 0, 100) &&
+        isValidStringValue(data.auth_mode, 1, 64) &&
+        isValidDateString(data.created_at) &&
+        isValidDateString(data.updated_at);
+    }
+
+    function isValidProject(data, projectId) {
+      return hasOnlyAllowedFields([
+          'id', 'user_id', 'name', 'description', 'intended_users', 'tech_stack',
+          'target_url', 'authorized_target_confirmed', 'selected_engines',
+          'detected_category', 'source_files_count', 'source_label',
+          'latest_run_id', 'created_at', 'updated_at'
+        ]) &&
+        hasRequiredFields([
+          'id', 'user_id', 'name', 'description', 'intended_users', 'tech_stack',
+          'authorized_target_confirmed', 'selected_engines', 'detected_category',
+          'source_files_count', 'source_label', 'created_at', 'updated_at'
+        ]) &&
+        data.id is string && data.id == projectId && data.id.size() <= 128 &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.name, 2, 120) &&
+        isValidStringValue(data.description, 10, 4000) &&
+        isValidStringValue(data.intended_users, 2, 500) &&
+        isValidStringList25(data.tech_stack, 1, 64) &&
+        (!('target_url' in data) || data.target_url == null ||
+          (data.target_url is string && data.target_url.size() <= 500 &&
+            (data.target_url == '' || isValidUrl(data.target_url)))) &&
+        data.authorized_target_confirmed is bool &&
+        data.selected_engines is list &&
+        data.selected_engines.size() <= 6 &&
+        data.selected_engines.hasOnly(allowedEngines()) &&
+        isValidStringValue(data.detected_category, 1, 64) &&
+        data.source_files_count is int &&
+        data.source_files_count >= 0 &&
+        data.source_files_count <= 100000 &&
+        isValidStringValue(data.source_label, 1, 100) &&
+        isValidNullableString(data, 'latest_run_id', 1, 128) &&
+        isValidDateString(data.created_at) &&
+        isValidDateString(data.updated_at);
+    }
+
+    function isValidRequirement(data, reqId) {
+      return hasOnlyAllowedFields([
+          'id', 'project_id', 'user_id', 'title', 'description', 'req_type',
+          'priority', 'expected_behavior', 'linked_engines',
+          'verification_status', 'evidence_ids', 'created_at', 'updated_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'title', 'description', 'req_type',
+          'priority', 'expected_behavior', 'verification_status'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == reqId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidStringValue(data.title, 3, 160) &&
+        isValidStringValue(data.description, 5, 2000) &&
+        data.req_type is string && data.req_type in ['functional', 'non_functional'] &&
+        data.priority is string && data.priority in ['critical', 'high', 'medium', 'low'] &&
+        isValidStringValue(data.expected_behavior, 3, 1000) &&
+        (!('linked_engines' in data) ||
+          (data.linked_engines is list &&
+           data.linked_engines.size() <= 6 &&
+           data.linked_engines.hasOnly(allowedEngines()))) &&
+        data.verification_status is string &&
+        data.verification_status in ['untested', 'verified', 'failing'] &&
+        (!('evidence_ids' in data) || isValidStringList100(data.evidence_ids, 1, 128)) &&
+        (!('created_at' in data) || isValidDateString(data.created_at)) &&
+        (!('updated_at' in data) || isValidDateString(data.updated_at));
+    }
+
+    function isValidVerificationRun(data, runId) {
+      return hasOnlyAllowedFields([
+          'id', 'project_id', 'user_id', 'run_label', 'state', 'selected_engines',
+          'source_label', 'started_at', 'completed_at', 'total_duration_ms',
+          'passed_checks', 'failed_checks', 'skipped_checks', 'error_checks',
+          'requirement_coverage_pct', 'previous_run_id', 'error_message'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'state', 'passed_checks', 'failed_checks',
+          'skipped_checks', 'error_checks', 'requirement_coverage_pct'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == runId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidOptionalString(data, 'run_label', 1, 120) &&
+        data.state is string && data.state in ['queued', 'running', 'completed', 'failed'] &&
+        (!('selected_engines' in data) ||
+          (data.selected_engines is list &&
+           data.selected_engines.size() <= 6 &&
+           data.selected_engines.hasOnly(allowedEngines()))) &&
+        isValidOptionalString(data, 'source_label', 1, 100) &&
+        (!('started_at' in data) || isValidDateString(data.started_at)) &&
+        (!('completed_at' in data) || data.completed_at == null || isValidDateString(data.completed_at)) &&
+        (!('total_duration_ms' in data) ||
+          (data.total_duration_ms is number && data.total_duration_ms >= 0 && data.total_duration_ms <= 86400000)) &&
+        data.passed_checks is int && data.passed_checks >= 0 && data.passed_checks <= 100000 &&
+        data.failed_checks is int && data.failed_checks >= 0 && data.failed_checks <= 100000 &&
+        data.skipped_checks is int && data.skipped_checks >= 0 && data.skipped_checks <= 100000 &&
+        data.error_checks is int && data.error_checks >= 0 && data.error_checks <= 100000 &&
+        data.requirement_coverage_pct is number &&
+        data.requirement_coverage_pct >= 0 &&
+        data.requirement_coverage_pct <= 100 &&
+        isValidNullableString(data, 'previous_run_id', 1, 128) &&
+        isValidNullableString(data, 'error_message', 0, 1000);
+    }
+
+    function isValidVerificationResult(data, resId) {
+      return hasOnlyAllowedFields([
+          'id', 'run_id', 'project_id', 'user_id', 'category', 'status',
+          'summary', 'duration_ms', 'passed_count', 'failed_count',
+          'skipped_count', 'error_count', 'metrics', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'run_id', 'category', 'status'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == resId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidStringValue(data.run_id, 1, 128) &&
+        isValidStringValue(data.category, 1, 64) &&
+        data.status is string && data.status in allowedStatuses() &&
+        isValidOptionalString(data, 'summary', 0, 2000) &&
+        (!('duration_ms' in data) ||
+          (data.duration_ms is number && data.duration_ms >= 0 && data.duration_ms <= 86400000)) &&
+        (!('passed_count' in data) || (data.passed_count is int && data.passed_count >= 0 && data.passed_count <= 100000)) &&
+        (!('failed_count' in data) || (data.failed_count is int && data.failed_count >= 0 && data.failed_count <= 100000)) &&
+        (!('skipped_count' in data) || (data.skipped_count is int && data.skipped_count >= 0 && data.skipped_count <= 100000)) &&
+        (!('error_count' in data) || (data.error_count is int && data.error_count >= 0 && data.error_count <= 100000)) &&
+        (!('metrics' in data) || (data.metrics is map && data.metrics.keys().size() <= 50)) &&
+        (!('created_at' in data) || isValidDateString(data.created_at));
+    }
+
+    function isValidEvidenceRecord(data, evId) {
+      return hasOnlyAllowedFields([
+          'id', 'verification_id', 'run_id', 'project_id', 'user_id', 'category',
+          'check_name', 'timestamp', 'expected_result', 'actual_result', 'status',
+          'duration_ms', 'evidence_reference', 'severity', 'reproduction_guidance',
+          'recommended_remediation', 'file_path', 'line_number', 'previous_status',
+          'previous_run_id', 'measurement', 'is_simulated'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'run_id', 'verification_id', 'category',
+          'status', 'severity'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == evId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidStringValue(data.run_id, 1, 128) &&
+        isValidStringValue(data.verification_id, 1, 128) &&
+        isValidStringValue(data.category, 1, 64) &&
+        isValidOptionalString(data, 'check_name', 1, 200) &&
+        (!('timestamp' in data) || isValidDateString(data.timestamp)) &&
+        isValidOptionalString(data, 'expected_result', 0, 2000) &&
+        isValidOptionalString(data, 'actual_result', 0, 4000) &&
+        data.status is string && data.status in allowedStatuses() &&
+        (!('duration_ms' in data) ||
+          (data.duration_ms is number && data.duration_ms >= 0 && data.duration_ms <= 86400000)) &&
+        isValidOptionalString(data, 'evidence_reference', 0, 500) &&
+        data.severity is string && data.severity in allowedSeverities() &&
+        isValidOptionalString(data, 'reproduction_guidance', 0, 2000) &&
+        isValidOptionalString(data, 'recommended_remediation', 0, 2000) &&
+        isValidNullableString(data, 'file_path', 0, 500) &&
+        (!('line_number' in data) || data.line_number == null ||
+          (data.line_number is int && data.line_number >= 0 && data.line_number <= 10000000)) &&
+        isValidNullableString(data, 'previous_status', 0, 32) &&
+        isValidNullableString(data, 'previous_run_id', 0, 128) &&
+        (!('measurement' in data) || (data.measurement is map && data.measurement.keys().size() <= 50)) &&
+        (!('is_simulated' in data) || data.is_simulated is bool);
+    }
+
+    function isValidRecommendation(data, recId) {
+      return hasOnlyAllowedFields([
+          'id', 'project_id', 'run_id', 'user_id', 'title', 'category',
+          'severity', 'likelihood', 'impact', 'priority_rank', 'priority_rationale',
+          'what_is_wrong', 'why_it_matters', 'related_requirement',
+          'supporting_evidence_ids', 'suggested_correction', 'how_to_verify',
+          'status', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'run_id', 'severity', 'status', 'priority_rank'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == recId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidStringValue(data.run_id, 1, 128) &&
+        isValidOptionalString(data, 'title', 1, 200) &&
+        isValidOptionalString(data, 'category', 1, 64) &&
+        data.severity is string && data.severity in allowedSeverities() &&
+        isValidOptionalString(data, 'likelihood', 1, 32) &&
+        isValidOptionalString(data, 'impact', 1, 500) &&
+        data.priority_rank is int && data.priority_rank >= 1 && data.priority_rank <= 10000 &&
+        isValidOptionalString(data, 'priority_rationale', 0, 1000) &&
+        isValidOptionalString(data, 'what_is_wrong', 0, 4000) &&
+        isValidOptionalString(data, 'why_it_matters', 0, 2000) &&
+        isValidOptionalString(data, 'related_requirement', 0, 500) &&
+        (!('supporting_evidence_ids' in data) || isValidStringList50(data.supporting_evidence_ids, 1, 128)) &&
+        isValidOptionalString(data, 'suggested_correction', 0, 4000) &&
+        isValidOptionalString(data, 'how_to_verify', 0, 2000) &&
+        data.status is string && data.status in ['open', 'in_progress', 'resolved'] &&
+        (!('created_at' in data) || isValidDateString(data.created_at));
+    }
+
+    function isValidReport(data, reportId) {
+      return hasOnlyAllowedFields([
+          'id', 'project_id', 'run_id', 'user_id', 'title', 'format',
+          'content', 'summary', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'run_id', 'format', 'title'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == reportId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        isValidStringValue(data.run_id, 1, 128) &&
+        isValidStringValue(data.title, 1, 160) &&
+        data.format is string && data.format in ['json', 'markdown', 'html'] &&
+        isValidOptionalString(data, 'content', 0, 500000) &&
+        (!('summary' in data) || (data.summary is map && data.summary.keys().size() <= 30)) &&
+        (!('created_at' in data) || isValidDateString(data.created_at));
+    }
+
+    function isValidAssistantMessage(data, msgId) {
+      return hasOnlyAllowedFields([
+          'id', 'project_id', 'user_id', 'role', 'content', 'mode',
+          'analysis_snapshot', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id', 'project_id', 'role', 'content'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == msgId && data.id.size() <= 128)) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        isValidStringValue(data.project_id, 1, 128) &&
+        data.role is string && data.role in ['user', 'assistant'] &&
+        isValidStringValue(data.content, 1, 20000) &&
+        isValidOptionalString(data, 'mode', 1, 100) &&
+        (!('analysis_snapshot' in data) || (data.analysis_snapshot is map && data.analysis_snapshot.keys().size() <= 30)) &&
+        (!('created_at' in data) || isValidDateString(data.created_at));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles (strict PII isolation & anti-privilege-escalation)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.role == 'developer';
+      allow update: if isOwner(userId) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.role == resource.data.role &&
+        areImmutableFieldsUnchanged(['uid', 'id', 'created_at', 'role']);
+      allow delete: if false;
+    }
+
+    // 2. Verification projects (strict ownership & schema enforcement)
+    match /projects/{projectId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidProject(request.resource.data, projectId);
+      allow update: if isDocUserOwner() &&
+        isValidProject(request.resource.data, projectId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 3. Project requirements
+    match /project_requirements/{reqId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidRequirement(request.resource.data, reqId);
+      allow update: if isDocUserOwner() &&
+        isValidRequirement(request.resource.data, reqId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 4. Verification runs (with state transition validation)
+    match /verification_runs/{runId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidVerificationRun(request.resource.data, runId);
+      allow update: if isDocUserOwner() &&
+        isValidVerificationRun(request.resource.data, runId) &&
+        validRunStateTransition(resource.data.state, request.resource.data.state) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'started_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 5. Verification results
+    match /verification_results/{resId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidVerificationResult(request.resource.data, resId);
+      allow update: if isDocUserOwner() &&
+        isValidVerificationResult(request.resource.data, resId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'run_id', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 6. Proof Engine evidence records
+    match /evidence_records/{evId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidEvidenceRecord(request.resource.data, evId);
+      allow update: if isDocUserOwner() &&
+        isValidEvidenceRecord(request.resource.data, evId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'run_id', 'verification_id', 'timestamp']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 7. Prioritized recommendations
+    match /recommendations/{recId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidRecommendation(request.resource.data, recId);
+      allow update: if isDocUserOwner() &&
+        isValidRecommendation(request.resource.data, recId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'run_id', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 8. Exported proof reports
+    match /reports/{reportId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidReport(request.resource.data, reportId);
+      allow update: if isDocUserOwner() &&
+        isValidReport(request.resource.data, reportId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'run_id', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+
+    // 9. Context-aware assistant conversations
+    match /assistant_conversations/{msgId} {
+      allow read: if isDocUserOwner();
+      allow create: if isNewUserOwner() &&
+        isValidAssistantMessage(request.resource.data, msgId);
+      allow update: if isDocUserOwner() &&
+        isValidAssistantMessage(request.resource.data, msgId) &&
+        areImmutableFieldsUnchanged(['id', 'user_id', 'project_id', 'role', 'created_at']);
+      allow delete: if isDocUserOwner();
+    }
+  }
+}
