@@ -88,7 +88,7 @@ export function AuthPage() {
           <p className="mt-1 text-xs text-slate-600">
             Auth provider:{" "}
             <span className="font-medium text-navy-900">
-              {isFirebaseWebConfigured ? "Firebase Authentication" : "Local Verified Session (Firebase env not configured)"}
+              {isFirebaseWebConfigured ? "Firebase Authentication" : "Firebase configuration required"}
             </span>
           </p>
 
