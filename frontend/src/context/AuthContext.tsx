@@ -70,7 +70,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         return () => unsub();
       } else {
-        await refreshUser();
         if (active) setLoading(false);
       }
     })();
@@ -80,20 +79,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    if (isFirebaseWebConfigured && firebaseAuth) {
+    if (!isFirebaseWebConfigured || !firebaseAuth) throw new Error("Firebase is not configured. Contact the project administrator.");
+    {
       const cred = await signInWithEmailAndPassword(firebaseAuth, email, password);
       const token = await cred.user.getIdToken();
       setStoredToken(token);
       await refreshUser();
       return;
     }
-    const res = await api.login({ email, password });
-    setStoredToken(res.access_token);
-    setUser(res.user);
   };
 
   const register = async (email: string, password: string, displayName: string) => {
-    if (isFirebaseWebConfigured && firebaseAuth) {
+    if (!isFirebaseWebConfigured || !firebaseAuth) throw new Error("Firebase is not configured. Contact the project administrator.");
+    {
       const cred = await createUserWithEmailAndPassword(firebaseAuth, email, password);
       await updateProfile(cred.user, { displayName });
       const token = await cred.user.getIdToken(true);
@@ -101,15 +99,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       return;
     }
-    const res = await api.register({ email, password, display_name: displayName });
-    setStoredToken(res.access_token);
-    setUser(res.user);
   };
 
   const logout = async () => {
-    if (isFirebaseWebConfigured && firebaseAuth) {
-      await firebaseSignOut(firebaseAuth);
-    }
+    if (firebaseAuth) await firebaseSignOut(firebaseAuth);
     setStoredToken(null);
     setUser(null);
   };
