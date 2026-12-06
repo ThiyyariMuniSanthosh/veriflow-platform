@@ -22,10 +22,6 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # Auth & local persistence fallback
-    local_jwt_secret: str = "veriflow-local-dev-secret-change-in-production"
-    local_data_dir: str = ".veriflow_data"
-
     # Upload & execution safety limits
     max_upload_size_mb: int = 5
     max_zip_files: int = 250
@@ -54,18 +50,6 @@ class Settings(BaseSettings):
     @property
     def max_zip_uncompressed_bytes(self) -> int:
         return self.max_zip_uncompressed_mb * 1024 * 1024
-
-    @property
-    def data_path(self) -> Path:
-        base = Path(__file__).resolve().parent.parent / self.local_data_dir
-        base.mkdir(parents=True, exist_ok=True)
-        return base
-
-    @property
-    def uploads_path(self) -> Path:
-        up = self.data_path / "uploads"
-        up.mkdir(parents=True, exist_ok=True)
-        return up
 
     @property
     def firebase_configured(self) -> bool:
