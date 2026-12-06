@@ -55,12 +55,11 @@ class DataStore:
         self._lock = threading.RLock()
         self._firestore_client = None
         self._firebase_auth = None
-        self.mode = "local_verified_sqlite"
+        self.mode = "firebase_firestore"
 
-        if self.settings.firebase_configured:
-            self._init_firebase()
-        else:
-            self._init_sqlite()
+        if not self.settings.firebase_configured:
+            raise RuntimeError("Firebase is required. Configure FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON in Railway.")
+        self._init_firebase()
 
     def _init_firebase(self) -> None:
         import firebase_admin
@@ -126,11 +125,7 @@ class DataStore:
     # Authentication
     # ------------------------------------------------------------------
     def register_local_user(self, email: str, password: str, display_name: str) -> Dict[str, Any]:
-        if self.mode == "firebase_firestore":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use Firebase Client SDK for registration when Firebase mode is active.",
-            )
+        raise HTTPException(status_code=410, detail="Local registration is disabled. Register through Firebase Authentication in the web app.")
         normalized_email = email.strip().lower()
         with self._lock, self._connect() as conn:
             row = conn.execute(
@@ -165,11 +160,7 @@ class DataStore:
         return {"access_token": token, "token_type": "bearer", "user": profile}
 
     def login_local_user(self, email: str, password: str) -> Dict[str, Any]:
-        if self.mode == "firebase_firestore":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use Firebase Client SDK for login when Firebase mode is active.",
-            )
+        raise HTTPException(status_code=410, detail="Local login is disabled. Sign in through Firebase Authentication in the web app.")
         normalized_email = email.strip().lower()
         with self._lock, self._connect() as conn:
             row = conn.execute(
