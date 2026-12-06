@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: veriflow-ai-fastapi-569551287534
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: python3 -m pip install --no-cache-dir -r backend/requirements.txt
+    startCommand: python3 -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: FIREBASE_PROJECT_ID
+        value: veriflow-ai-prod
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: FIREBASE_USE_ADC
+        value: "false"
+      - key: CORS_ORIGINS
+        value: https://thiyyarimunisanthosh.github.io
+      - key: VERIFLOW_ENV
+        value: production
